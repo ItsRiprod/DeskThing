@@ -527,7 +527,7 @@ export class ADBPlatform extends EventEmitter<PlatformEvents> implements Platfor
         return updates
       } else {
         // first remove the client if it exists (i.e. if it is a forced refresh)
-        this.clients = this.clients.filter((client) => client.identifiers[this.id]?.id === adbId)
+        this.clients = this.clients.filter((client) => client.identifiers[this.id]?.id !== adbId)
         const newClient: Client = {
           clientId: adbId,
           connectionState: ConnectionState.Established, // not actually connected

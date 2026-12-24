@@ -11,13 +11,15 @@ const adb = vi.hoisted(() => ({
   getDeviceManifest: vi.fn()
 }))
 
-vi.mock('electron', () => ({ app: { getPath: (): string => '/', getVersion: (): string => '0.11.17' } }))
+vi.mock('electron', () => ({
+  app: { getPath: (): string => '/', getVersion: (): string => '0.11.17' }
+}))
 vi.mock('@server/utils/logger', () => ({
   default: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
 vi.mock('@server/services/events/progressBus', () => ({
   progressBus: {
-    start: () => vi.fn(),
+    start: vi.fn(() => vi.fn()),
     startOperation: vi.fn(),
     complete: vi.fn(),
     error: vi.fn(),
@@ -25,7 +27,11 @@ vi.mock('@server/services/events/progressBus', () => ({
   }
 }))
 vi.mock('@server/stores/storeProvider', () => ({
-  storeProvider: { getStore: async () => ({ getSetting: async () => true, on: vi.fn() }) }
+  storeProvider: {
+    getStore: vi
+      .fn()
+      .mockResolvedValue({ getSetting: vi.fn().mockResolvedValue(true), on: vi.fn() })
+  }
 }))
 vi.mock('../../../src/main/stores/platforms/superbird/adbService', () => ({
   ADBService: class {
@@ -83,5 +89,12 @@ describe('ADBPlatform', () => {
     await nextPoll()
     expect(adb.openPort).toHaveBeenCalledTimes(3)
     expect(platform.getClients()).toHaveLength(2)
+  })
+
+  it('keeps the other devices when one is refreshed', async () => {
+    adb.getDevices.mockResolvedValue(['car1', 'car2'])
+    await nextPoll()
+    await platform.refreshClient('car1', true)
+    expect(platform.getClients().map((client) => client.clientId)).toEqual(['car2', 'car1'])
   })
 })
