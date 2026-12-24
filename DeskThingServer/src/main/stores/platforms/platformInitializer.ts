@@ -6,6 +6,8 @@ import { ADBPlatform } from './superbird/adbPlatform'
 export async function initializePlatforms(): Promise<void> {
   try {
     const platformStore = await storeProvider.getStore('platformStore')
+    const settingsStore = await storeProvider.getStore('settingsStore')
+    const port = (await settingsStore.getSetting('device_devicePort')) || 8891
 
     // Initialize WebSocket platform
     const wsPlatform = new WebSocketPlatform()
@@ -15,11 +17,12 @@ export async function initializePlatforms(): Promise<void> {
 
     // Start the ws platform
     await platformStore.startPlatform(wsPlatform.id, {
-      port: 8891,
+      port,
       address: '0.0.0.0'
     })
 
     await platformStore.startPlatform(adbPlatform.id, {
+      port,
       autoDetect: true
     })
 
