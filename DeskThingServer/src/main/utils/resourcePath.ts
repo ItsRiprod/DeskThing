@@ -9,14 +9,8 @@ export const getResourcesPath = (...pathSegments: string[]): string => {
     return join(process.cwd(), 'resources', ...pathSegments)
   }
 
-  // In production - this points to the unpacked resources directory
-  const path = join(
-    dirname(app.getAppPath()),
-    process.platform === 'darwin' ? 'Resources' : 'resources',
-    'app.asar.unpacked',
-    'resources',
-    ...pathSegments
-  )
+  // In production - app.getAppPath() is <resources>/app.asar, so its folder already is the resources directory
+  const path = join(dirname(app.getAppPath()), 'app.asar.unpacked', 'resources', ...pathSegments)
 
   if (!existsSync(path)) {
     logger.warn(`Resources path not found: ${path}`, {

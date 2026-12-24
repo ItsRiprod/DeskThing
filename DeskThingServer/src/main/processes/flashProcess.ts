@@ -83,8 +83,11 @@ class FlashWorker {
           this.pushQueue(async () => {
             const result = await this.flashThing
               ?.flash()
-              .catch(() => false)
               .then(() => true)
+              .catch((error) => {
+                console.error(`Flash failed: ${error}`)
+                return false
+              })
             if (result) {
               this.sendToParent({
                 type: 'operation',

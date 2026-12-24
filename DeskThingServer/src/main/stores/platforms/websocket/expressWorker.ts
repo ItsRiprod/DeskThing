@@ -11,6 +11,14 @@ import {
   ClientPlatformIDs
 } from '@deskthing/types'
 import EventEmitter from 'node:events'
+import {
+  fetchResource,
+  isImagePath,
+  isKnownHost,
+  isKnownOrigin,
+  isPlainName,
+  joinInside
+} from './requestChecks'
 
 type ExpressServerEvents = {
   'client-connected': [ClientManifest]
@@ -30,8 +38,25 @@ export class ExpressServer extends EventEmitter<ExpressServerEvents> {
   }
 
   public initializeServer(): void {
-    this.app.use(cors())
+    this.app.use((req, res, next) => {
+      if (isKnownHost(req.headers.host) && isKnownOrigin(req.headers.origin, req.headers.host)) {
+        next()
+      } else {
+        res.status(403).send('Forbidden')
+      }
+    })
+    this.app.use(cors({ origin: true })) // unknown origins were already refused
     this.app.use(express.json())
+
+    for (const param of ['appName', 'imageName', 'id']) {
+      this.app.param(param, (_req, res, next, name) => {
+        if (isPlainName(name)) {
+          next()
+        } else {
+          res.status(404).send('Not found')
+        }
+      })
+    }
 
     this.app.use((req, _res, next) => {
       console.log(`[ExpressWorker.${req.method}]: ${req.url}`)
@@ -178,6 +203,15 @@ export class ExpressServer extends EventEmitter<ExpressServerEvents> {
   private setupResourceRoutes(): void {
     const baseAppPath = join(this.userDataPath, 'apps')
 
+    // The apps folder also holds the code of the apps
+    this.app.use(['/icons', '/resource/icons'], (req, res, next) => {
+      if (isImagePath(req.path)) {
+        next()
+      } else {
+        res.status(404).send('Icon not found')
+      }
+    })
+
     // Serve icons dynamically based on the URL
     this.app.use(
       '/icons',
@@ -265,9 +299,9 @@ export class ExpressServer extends EventEmitter<ExpressServerEvents> {
       const filePath = req.params[0]
 
       const appPath = join(baseAppPath, appName, 'server')
-      const fullPath = join(appPath, filePath)
+      const fullPath = joinInside(appPath, filePath)
 
-      if (fs.existsSync(appPath)) {
+      if (fullPath && fs.existsSync(appPath)) {
         console.log('Returning file path', fullPath, req.url)
         res.sendFile(fullPath, {
           maxAge: '1d',
@@ -290,7 +324,13 @@ export class ExpressServer extends EventEmitter<ExpressServerEvents> {
       try {
         const url = decodeURIComponent(req.params.url)
 
-        const response = await fetch(url)
+        const response = await fetchResource(url)
+
+        if (!response) {
+          res.status(403).send('Resource not allowed')
+          return
+        }
+
         const contentType = response.headers.get('content-type')
 
         if (contentType) {
@@ -328,7 +368,12 @@ export class ExpressServer extends EventEmitter<ExpressServerEvents> {
 
         console.log('Proxying resource from:', url)
 
-        const response = await fetch(url)
+        const response = await fetchResource(url)
+
+        if (!response) {
+          res.status(403).send('Resource not allowed')
+          return
+        }
 
         if (!response.ok) {
           res.status(response.status).send(`Upstream resource responded with ${response.status}`)

@@ -420,6 +420,7 @@ export const stageAppFile = async ({
             `[handleZipFromFile] Temporary zip path at ${tempZipPath} does not exist!`
           )
           progressBus.update(ProgressChannel.FN_APP_INSTALL, 'Temp path does not exist!', 93)
+          reject(new Error(`${tempZipPath} does not exist`))
           return
         }
         const zip = new AdmZip.default(tempZipPath)

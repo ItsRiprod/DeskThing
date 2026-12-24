@@ -15,8 +15,8 @@ export const migrateDeskThing = async (prevVersion: string | undefined): Promise
 
   try {
     if (!prevVersion) {
-      // Ensure the data is wiped (no version found)
-      await wipeData()
+      // Fresh install or unreadable settings.json - there is nothing to migrate from
+      return
     } else if (semverSatisfies(prevVersion, '<0.11.0')) {
       // migrate from before v0.11.0
       await preEleven()
@@ -26,22 +26,6 @@ export const migrateDeskThing = async (prevVersion: string | undefined): Promise
     }
   } catch (error) {
     console.error(`An error was encountered while initializing. This may be expected: `, error)
-  }
-}
-
-/**
- * Wipes the entire folder
- */
-const wipeData = async (): Promise<void> => {
-  updateLoadingStatus('Wiping data...')
-  const path = app.getPath('userData')
-  try {
-    await rm(path, { recursive: true, force: true })
-  } catch (error) {
-    console.error(
-      `An error was encountered while wiping data. This could be due to it being a fresh install`,
-      error
-    )
   }
 }
 

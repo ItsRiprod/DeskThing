@@ -15,11 +15,15 @@ import {
   setManifestJS,
   updateManifest
 } from '@server/services/client/clientService'
+import { storeProvider } from '@server/stores/storeProvider'
 
 export const pushClientScript: ScriptInterface = async (adbService, { deviceId }) => {
   progressBus.start(ProgressChannel.PUSH_SCRIPT, 'Configure Device', 'Opening port')
 
-  await adbService.openPort(deviceId, 8891)
+  const settingsStore = await storeProvider.getStore('settingsStore')
+  const port = (await settingsStore.getSetting('device_devicePort')) || 8891
+
+  await adbService.openPort(deviceId, port)
 
   progressBus.update(ProgressChannel.PUSH_SCRIPT, 'Finding Client', 10)
 
@@ -52,7 +56,7 @@ export const pushClientScript: ScriptInterface = async (adbService, { deviceId }
         name: 'Car Thing',
         id: 4,
         ip: 'localhost',
-        port: 8891
+        port
       }
     })
 
@@ -63,7 +67,7 @@ export const pushClientScript: ScriptInterface = async (adbService, { deviceId }
         name: 'Car Thing',
         id: 4,
         ip: 'localhost',
-        port: 8891
+        port
       }
     })
 

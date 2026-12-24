@@ -23,6 +23,18 @@ import { join } from 'node:path'
 
 const defaultData: AppData = {}
 
+// Runs the changes to apps.json one after the other. Two apps starting together
+// would otherwise read the same content and the last one would undo the other's change.
+let pendingMutation: Promise<void> = Promise.resolve()
+const mutateAppData = <T>(operation: () => Promise<T>): Promise<T> => {
+  const result = pendingMutation.then(operation)
+  pendingMutation = result.then(
+    () => undefined,
+    () => undefined
+  )
+  return result
+}
+
 /**
  * Reads the application data from a file and returns it as an `AppData` object.
  * If the file does not exist, it creates a new file with the default data and returns it.
@@ -76,47 +88,48 @@ const writeData = async (data: AppData): Promise<void> => {
  * @param {App} newApp - The new app to be added or updated.
  * @returns {Promise<void>} - A Promise that resolves when the data has been written to the file.
  */
-export const setAppData = async (newApp: Partial<App>): Promise<void> => {
-  const data = await readData()
+export const setAppData = (newApp: Partial<App>): Promise<void> =>
+  mutateAppData(async () => {
+    const data = await readData()
 
-  if (!newApp.name) {
-    Logger.log(LOGGING_LEVELS.WARN, 'Unable to save app. Missing name!')
-    return
-  }
-
-  Logger.debug('[setAppData] Saving app', {
-    source: 'AppFileService',
-    function: 'setAppData',
-    domain: 'SERVER.' + newApp.name
-  })
-
-  // Find existing app by name
-  const existingApp = data[newApp.name]
-
-  if (existingApp) {
-    // Update existing app
-    data[newApp.name] = { ...existingApp, ...newApp }
-  } else {
-    // Add new app
-    try {
-      sanitizeAppStructure(newApp)
-      data[newApp.name] = newApp
-    } catch (error) {
-      if (error instanceof Error) {
-        Logger.log(LOGGING_LEVELS.ERROR, `Failed to save app: ${error.message}`)
-        console.error('App save error:', error.stack)
-      } else {
-        Logger.log(
-          LOGGING_LEVELS.ERROR,
-          'Failed to save app: Unknown error occurred' + handleError(error)
-        )
-        console.error('Unexpected app save error:', error)
-      }
+    if (!newApp.name) {
+      Logger.log(LOGGING_LEVELS.WARN, 'Unable to save app. Missing name!')
       return
     }
-  }
-  await writeData(data)
-}
+
+    Logger.debug('[setAppData] Saving app', {
+      source: 'AppFileService',
+      function: 'setAppData',
+      domain: 'SERVER.' + newApp.name
+    })
+
+    // Find existing app by name
+    const existingApp = data[newApp.name]
+
+    if (existingApp) {
+      // Update existing app
+      data[newApp.name] = { ...existingApp, ...newApp }
+    } else {
+      // Add new app
+      try {
+        sanitizeAppStructure(newApp)
+        data[newApp.name] = newApp
+      } catch (error) {
+        if (error instanceof Error) {
+          Logger.log(LOGGING_LEVELS.ERROR, `Failed to save app: ${error.message}`)
+          console.error('App save error:', error.stack)
+        } else {
+          Logger.log(
+            LOGGING_LEVELS.ERROR,
+            'Failed to save app: Unknown error occurred' + handleError(error)
+          )
+          console.error('Unexpected app save error:', error)
+        }
+        return
+      }
+    }
+    await writeData(data)
+  })
 
 /**
  * Updates the application data by setting the `apps` property of the `AppData` object to the provided `appsList` array.
@@ -124,15 +137,16 @@ export const setAppData = async (newApp: Partial<App>): Promise<void> => {
  * @param {App[]} appsList - The new list of apps to be set in the `AppData` object.
  * @returns {Promise<void>} - A Promise that resolves when the data has been written to the file.
  */
-export const setAppsData = async (appsList: App[]): Promise<void> => {
-  const newAppData: AppData = {}
+export const setAppsData = (appsList: App[]): Promise<void> =>
+  mutateAppData(async () => {
+    const newAppData: AppData = {}
 
-  appsList.map((app) => {
-    newAppData[app.name] = app
+    appsList.map((app) => {
+      newAppData[app.name] = app
+    })
+
+    await writeData(newAppData)
   })
-
-  await writeData(newAppData)
-}
 
 /**
  * Adds or updates the manifest for an existing application.
@@ -141,20 +155,21 @@ export const setAppsData = async (appsList: App[]): Promise<void> => {
  * @param {string} appName - The name of the application to update.
  * @returns {void}
  */
-export const addAppManifest = async (manifest: AppManifest, appName: string): Promise<void> => {
-  const data = await readData()
+export const addAppManifest = (manifest: AppManifest, appName: string): Promise<void> =>
+  mutateAppData(async () => {
+    const data = await readData()
 
-  Logger.log(LOGGING_LEVELS.LOG, `Adding manifest for ${appName} in the config file`)
-  // Find existing app by name
-  if (data[appName]) {
-    // Update existing app
-    data[appName].manifest = manifest
-  } else {
-    // Add new app
-    Logger.log(LOGGING_LEVELS.ERROR, `Adding manifest for ${appName} failed! App does not exist!`)
-  }
-  await writeData(data)
-}
+    Logger.log(LOGGING_LEVELS.LOG, `Adding manifest for ${appName} in the config file`)
+    // Find existing app by name
+    if (data[appName]) {
+      // Update existing app
+      data[appName].manifest = manifest
+    } else {
+      // Add new app
+      Logger.log(LOGGING_LEVELS.ERROR, `Adding manifest for ${appName} failed! App does not exist!`)
+    }
+    await writeData(data)
+  })
 
 /**
  * Retrieves the application data.
@@ -199,19 +214,20 @@ export const deleteAppPath = async (appName: string): Promise<boolean> => {
  * @param appName - The name of the application to purge the configuration for.
  * @returns A Promise that resolves when the configuration has been purged.
  */
-export const purgeAppConfig = async (appName: string): Promise<void> => {
-  try {
-    Logger.log(LOGGING_LEVELS.LOG, `Purging app: ${appName}`)
-    const data = await readData()
+export const purgeAppConfig = (appName: string): Promise<void> =>
+  mutateAppData(async () => {
+    try {
+      Logger.log(LOGGING_LEVELS.LOG, `Purging app: ${appName}`)
+      const data = await readData()
 
-    if (!data[appName]) {
-      throw new Error(`App ${appName} not found`)
+      if (!data[appName]) {
+        throw new Error(`App ${appName} not found`)
+      }
+
+      delete data[appName]
+      await writeData(data)
+    } catch (error) {
+      Logger.log(LOGGING_LEVELS.ERROR, `Failed to purge app ${appName}: ${handleError(error)}`)
+      throw error
     }
-
-    delete data[appName]
-    await writeData(data)
-  } catch (error) {
-    Logger.log(LOGGING_LEVELS.ERROR, `Failed to purge app ${appName}: ${handleError(error)}`)
-    throw error
-  }
-}
+  })
