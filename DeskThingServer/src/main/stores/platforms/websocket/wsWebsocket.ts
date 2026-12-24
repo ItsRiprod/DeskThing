@@ -25,6 +25,7 @@ import {
 import { ExpressServer } from './expressWorker'
 import { WebsocketPlatformIPC } from '@shared/types'
 import { handleError } from '@server/utils/errorHandler'
+import { isKnownHost, isKnownOrigin } from './requestChecks'
 
 type AdditionalOptions = {
   port?: number
@@ -92,7 +93,11 @@ export class WSPlatform {
     this.setupExpressListeners()
     this.httpServer = this.expressServer.getServer() as HttpServer
 
-    this.server = new WebSocketServer({ server: this.httpServer })
+    this.server = new WebSocketServer({
+      server: this.httpServer,
+      verifyClient: ({ origin, req }) =>
+        isKnownHost(req.headers.host) && isKnownOrigin(origin, req.headers.host)
+    })
 
     this.server.on('connection', this.handleConnection.bind(this))
 
