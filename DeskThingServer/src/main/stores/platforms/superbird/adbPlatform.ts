@@ -35,6 +35,7 @@ export class ADBPlatform extends EventEmitter<PlatformEvents> implements Platfor
   private initialized: boolean = false
   private intervalId: NodeJS.Timeout | null = null
   private adbPort: number = 8891
+  private openedPorts = new Set<string>() // adb ids whose port was opened since they were plugged in
 
   public readonly id: PlatformIDs = PlatformIDs.ADB
   public readonly name: string = 'ADB'
@@ -348,10 +349,19 @@ export class ADBPlatform extends EventEmitter<PlatformEvents> implements Platfor
         function: 'restartInterval'
       })
 
-      // Checking if there are any new devices
+      // A device loses its port when it is unplugged, so it counts as new when it comes back
+      for (const adbId of this.openedPorts) {
+        if (!devices.includes(adbId)) this.openedPorts.delete(adbId)
+      }
 
-      if (devices.length > this.clients.length) {
-        logger.debug(`New devices detected: ${devices.length - this.clients.length}`, {
+      const newDevices = devices.filter(
+        (adbId) =>
+          !this.openedPorts.has(adbId) ||
+          !this.clients.some((client) => client.identifiers[this.id]?.id === adbId)
+      )
+
+      if (newDevices.length > 0) {
+        logger.debug(`New devices detected: ${newDevices.length}`, {
           domain: 'adbPlatform',
           function: 'restartInterval'
         })
@@ -392,14 +402,13 @@ export class ADBPlatform extends EventEmitter<PlatformEvents> implements Platfor
       })
 
       // Get the list of new ADB IDs
-      const newAdbIDs = adbDevices.filter((adb) => {
-        return !this.clients.find((client) => client.identifiers[this.id]?.id === adb)
-      })
+      const newAdbIDs = adbDevices.filter((adb) => !this.openedPorts.has(adb))
 
       // Open the ports one at a time
       for (const adbId of newAdbIDs) {
         logger.debug(`Opening port for ${adbId}`)
         await this.adbService.openPort(adbId, this.adbPort)
+        this.openedPorts.add(adbId)
       }
 
       const progressMultiplier = 1 / adbDevices.length
@@ -586,6 +595,7 @@ export class ADBPlatform extends EventEmitter<PlatformEvents> implements Platfor
     if (!this.isActive) return
     this.isActive = false
     this.clients = []
+    this.openedPorts.clear()
   }
 
   isRunning(): boolean {
