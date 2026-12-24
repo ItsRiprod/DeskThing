@@ -219,6 +219,10 @@ export class AppProcessStore
 
     // Handle process exit
     process.on('exit', (code) => {
+      // The app was restarted in the meantime, its entry belongs to the new worker
+      const current = this.processes[appName]
+      if (current && current.process !== process) return
+
       if (code !== 0) {
         Logger.error(`Process ${appName} exited with non-zero code: ${code}`, {
           store: 'AppProcessStore',
@@ -501,7 +505,7 @@ export class AppProcessStore
 
       try {
         // First try to gracefully terminate
-        this.processes[appName].process.terminate()
+        await this.processes[appName].process.terminate()
       } catch (terminateError) {
         Logger.error(`Error during termination of process ${appName}`, {
           source: 'AppProcessStore',
@@ -509,10 +513,11 @@ export class AppProcessStore
           error:
             terminateError instanceof Error ? terminateError : new Error(String(terminateError))
         })
-      } finally {
-        // Always clean up our reference, even if termination failed
-        delete this.processes[appName]
+        // Still running, so keep the reference
+        return false
       }
+
+      delete this.processes[appName]
 
       return true
     } catch (error) {
