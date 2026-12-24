@@ -26,6 +26,8 @@ export class StatsStore implements StatsStoreClass {
   async initialize(): Promise<void> {
     if (this._initialized) return
 
+    this.collectStats = (await this.settingStore.getSetting('flag_collectStats')) || false
+
     try {
       let privateKeyData = process.env.STATS_PRIVATE_KEY
       let clientId = process.env.STATS_CLIENT_ID
@@ -62,11 +64,10 @@ export class StatsStore implements StatsStoreClass {
       })
     }
 
-    this.collectStats = (await this.settingStore.getSetting('flag_collectStats')) || false
-
     this.settingStore.on('flag_collectStats', async (collectStats) => {
       if (collectStats) {
         this.collectStats = collectStats
+        await this.ensureRegistration()
         logger.info('User opted in to stats collection', {
           function: 'settings-updated',
           source: 'statsStore'
@@ -82,7 +83,7 @@ export class StatsStore implements StatsStoreClass {
   }
 
   private async ensureRegistration(): Promise<void> {
-    if (!this.stats || this._registered) return
+    if (!this.stats || this._registered || !this.collectStats) return
 
     try {
       const machineData = await getMachineId()
